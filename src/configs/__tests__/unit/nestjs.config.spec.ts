@@ -37,6 +37,7 @@ describe('nestjs', () => {
     expect(suffixToFolder).toHaveProperty('interceptor', 'interceptors')
     expect(suffixToFolder).toHaveProperty('processor', 'processors')
     expect(suffixToFolder).toHaveProperty('instrumentation', 'instrumentations')
+    expect(suffixToFolder).toHaveProperty('queue', 'queues')
     expect(suffixToFolder).toHaveProperty('repository', 'repositories')
     expect(suffixToFolder).toHaveProperty('worker', 'workers')
     expect(suffixToFolder).toHaveProperty('workflow', 'workflows')

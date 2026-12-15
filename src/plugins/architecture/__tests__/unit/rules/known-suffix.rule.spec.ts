@@ -5,6 +5,7 @@ import { buildPackageSourcePath } from '../../../../../__tests__/utils/build-pac
 import { buildSourcePath } from '../../../../../__tests__/utils/build-source-path.util.js'
 import { createFileRuleTester } from '../../../../../__tests__/utils/create-file-rule-tester.util.js'
 import { extendRuleOptions } from '../../../../../__tests__/utils/extend-rule-options.util.js'
+import { AGNOSTIC_SUFFIX_DICTIONARY } from '../../../../../configs/constants/suffix-dictionary.constant.js'
 import { EMPTY_OPTIONS } from '../../../constants/architecture.constant.js'
 import { knownSuffix } from '../../../rules/known-suffix.rule.js'
 import type { ArchitectureOptions } from '../../../types/architecture.type.js'
@@ -157,6 +158,35 @@ ruleTester.run('known-suffix, in a driver inside its capability', knownSuffix, {
       filename: buildSourcePath('cache', 'keyv', 'repositories', 'keyv.service.ts'),
       options,
       errors: [{ messageId: 'wrongFolder' }],
+    },
+  ],
+})
+
+ruleTester.run('known-suffix, on the two ends of a queue', knownSuffix, {
+  valid: [
+    // What produces into a queue and what consumes it are layers of one driver, each in a folder of its own.
+    {
+      code: 'export class BullMqQueue {}',
+      filename: buildSourcePath('queue', 'bullmq', 'queues', 'bullmq.queue.ts'),
+      options: extendRuleOptions([EMPTY_OPTIONS], { suffixToFolder: AGNOSTIC_SUFFIX_DICTIONARY }),
+    },
+    {
+      code: 'export class BullMqWorker {}',
+      filename: buildSourcePath('queue', 'bullmq', 'workers', 'bullmq.worker.ts'),
+      options: extendRuleOptions([EMPTY_OPTIONS], { suffixToFolder: AGNOSTIC_SUFFIX_DICTIONARY }),
+    },
+  ],
+  invalid: [
+    {
+      code: 'export class BullMqQueue {}',
+      filename: buildSourcePath('queue', 'bullmq', 'workers', 'bullmq.queue.ts'),
+      options: extendRuleOptions([EMPTY_OPTIONS], { suffixToFolder: AGNOSTIC_SUFFIX_DICTIONARY }),
+      errors: [
+        {
+          messageId: 'wrongFolder',
+          data: { file: 'bullmq.queue.ts', folder: 'queues', actual: 'queue/bullmq/workers' },
+        },
+      ],
     },
   ],
 })

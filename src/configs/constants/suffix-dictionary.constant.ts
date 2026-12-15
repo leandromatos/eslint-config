@@ -39,6 +39,7 @@ export const AGNOSTIC_SUFFIX_DICTIONARY = {
   prototype: 'prototypes',
   provider: 'providers',
   proxy: 'proxies',
+  queue: 'queues',
   registry: 'registries',
   rule: 'rules',
   schema: 'schemas',
