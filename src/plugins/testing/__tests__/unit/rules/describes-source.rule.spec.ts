@@ -69,6 +69,28 @@ ruleTester.run('describes-source', describesSource, {
   ],
 })
 
+const helperSpec = buildSourcePath('users', '__tests__', 'unit', 'e2e', 'utils', 'environment.util.spec.ts')
+
+ruleTester.run('describes-source, over a helper of a test kind', describesSource, {
+  valid: [
+    // The helper is read inside the test tree, so the name it exports is the name the spec describes.
+    { code: "describe('readEnvironment', () => {})", filename: helperSpec, options },
+  ],
+  invalid: [
+    {
+      code: "describe('Environment', () => {})",
+      filename: helperSpec,
+      options,
+      errors: [
+        {
+          messageId: 'wrongSubject',
+          data: { subject: 'Environment', stem: 'environment.util', expected: 'readEnvironment' },
+        },
+      ],
+    },
+  ],
+})
+
 const monorepoRoot = buildFixturePath(import.meta.url, 'describes-source-monorepo')
 const monorepoRuleTester = createFileRuleTester(monorepoRoot)
 const monorepoSpec = buildPackageSourcePath(

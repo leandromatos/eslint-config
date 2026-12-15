@@ -53,13 +53,11 @@ export const describesSource: TestingRule<DescribesSourceMessageId> = {
     const at = where.segments.indexOf(testFolder)
     const kind = where.segments[at + 1]
     if (at < 0 || !kind || !mirroringTestKinds.includes(kind)) return {}
-    const source = path.join(
-      where.sourceRoot,
-      ...where.segments.slice(0, at),
-      ...where.segments.slice(at + 2),
-      where.stem,
-    )
-    const expected = listExpectedSubjects(readSourceExports(source), where.stem)
+    const moduleRoot = path.join(where.sourceRoot, ...where.segments.slice(0, at))
+    const mirrored = path.join(...where.segments.slice(at + 2), where.stem)
+    // A spec of a helper that another kind shares mirrors the helper inside the test tree.
+    const sources = [path.join(moduleRoot, mirrored), path.join(moduleRoot, testFolder, mirrored)]
+    const expected = listExpectedSubjects(readSourceExports(sources), where.stem)
     const listener: TSESLint.RuleListener = {
       'Program > ExpressionStatement > CallExpression': (callExpression: TSESTree.CallExpression) => {
         if (callExpression.callee.type !== AST_NODE_TYPES.Identifier || callExpression.callee.name !== DESCRIBE) return
@@ -80,13 +78,16 @@ export const describesSource: TestingRule<DescribesSourceMessageId> = {
 }
 
 /**
- * Reads the names a source file exports, written as a module or as a component, and none when neither can be read.
+ * Reads the names a source file exports, written as a module or as a component, and none when no path can be read.
  *
- * @param sourceWithoutExtension - The absolute path of the mirrored source, up to its extension.
- * @returns The names it exports.
+ * @param sourcesWithoutExtension - The absolute paths the mirrored source may have, up to the extension, first choice
+ * first.
+ * @returns The names the first file found exports.
  */
-const readSourceExports = (sourceWithoutExtension: string): string[] => {
-  const source = [`${sourceWithoutExtension}.ts`, `${sourceWithoutExtension}.tsx`].find(file => fs.existsSync(file))
+const readSourceExports = (sourcesWithoutExtension: string[]): string[] => {
+  const source = sourcesWithoutExtension
+    .flatMap(sourceWithoutExtension => [`${sourceWithoutExtension}.ts`, `${sourceWithoutExtension}.tsx`])
+    .find(file => fs.existsSync(file))
   if (!source) return []
   const text = fs.readFileSync(source, 'utf8')
   const declared = [...text.matchAll(DECLARED_EXPORT_REG_EXP)].flatMap(match => match.slice(1, 2))

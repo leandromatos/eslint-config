@@ -24,11 +24,16 @@ src/users/types/services/users.service.type.ts
 src/users/__tests__/unit/services/users.service.spec.ts
 src/users/types/users.type.ts                            ← the module's own vocabulary
 src/users/__tests__/e2e/users.spec.ts                    ← a kind that mirrors nothing by design
+src/users/__tests__/unit/e2e/utils/boot.util.spec.ts     ← mirrors src/users/__tests__/e2e/utils/boot.util.ts
 src/users/types/__mocks__/users.type.ts                  ← a stand-in, paired with its module by name
 ```
 
 The vocabulary of the tests of a module, shared by its specs and mirroring no file, sits at the root of the `types/`
 of the test tree and is named after the module: `users/__tests__/types/users.type.ts`.
+
+A helper the specs of a kind share has logic of its own, and its spec is a unit test. It sits under the unit kind, at
+the path the helper has in the test tree: `__tests__/unit/e2e/utils/` mirrors `__tests__/e2e/utils/`. The helper has to
+exist there, so a spec of production code outside the mirror is still reported.
 
 A module split by platform, as `toggle.ios.tsx` and `toggle.android.tsx`, or `badge.native.tsx` and `badge.web.tsx`, is
 imported as `./toggle`, so `types/toggle.type.ts` mirrors any of them, and the report names the shared file.

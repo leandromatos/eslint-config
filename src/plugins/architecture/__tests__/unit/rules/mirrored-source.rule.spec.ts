@@ -224,6 +224,52 @@ ruleTester.run('mirrored-source, over a module split by platform', mirroredSourc
   ],
 })
 
+ruleTester.run('mirrored-source, over a helper of a test kind', mirroredSource, {
+  valid: [
+    // The spec of a helper the end-to-end specs share is a unit test, and mirrors the helper inside the test tree.
+    {
+      code: "describe('bootApplication', () => {})",
+      filename: buildSourcePath('users', '__tests__', 'unit', 'e2e', 'utils', 'boot-application.util.spec.ts'),
+      options,
+    },
+  ],
+  invalid: [
+    // A helper that does not exist is missed like any source, and the report names both places it may sit in.
+    {
+      code: "describe('missing', () => {})",
+      filename: buildSourcePath('users', '__tests__', 'unit', 'e2e', 'utils', 'missing.util.spec.ts'),
+      options,
+      errors: [
+        {
+          messageId: 'noSource',
+          data: {
+            file: 'missing.util.spec.ts',
+            expected: [
+              'src/users/e2e/utils/missing.util.ts',
+              'src/users/e2e/utils/missing.util.tsx',
+              'src/users/__tests__/e2e/utils/missing.util.ts',
+              'src/users/__tests__/e2e/utils/missing.util.tsx',
+            ].join(' or '),
+          },
+        },
+      ],
+    },
+    // A production spec outside the mirror finds no source, whatever the test tree holds under the same name.
+    {
+      code: "describe('bootApplication', () => {})",
+      filename: buildSourcePath('users', '__tests__', 'unit', 'utils', 'boot-application.util.spec.ts'),
+      options,
+      errors: [{ messageId: 'noSource' }],
+    },
+    {
+      code: "describe('UserService', () => {})",
+      filename: buildSourcePath('users', '__tests__', 'unit', 'e2e', 'services', 'user.service.spec.ts'),
+      options,
+      errors: [{ messageId: 'noSource' }],
+    },
+  ],
+})
+
 ruleTester.run('mirrored-source, in the types of a test tree', mirroredSource, {
   valid: [
     // The vocabulary of the tests of a module, shared by its specs, is named after the module and mirrors nothing.

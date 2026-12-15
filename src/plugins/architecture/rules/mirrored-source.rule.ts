@@ -75,11 +75,13 @@ export const mirroredSource = createFileRule(
 /**
  * The files the mirror may stand for.
  *
- * A file in the test tree drops its kind and mirrors a source. A file in a mirror folder inside
- * the test tree mirrors the test tree itself: inside a kind the mirrored file carries the test
- * suffix, and a file that names no kind may stand for a plain file or for a test of any kind.
- * A mirror folder inside one kind mirrors that kind's own tree, where a spec and a helper sit
- * side by side. Everywhere else the stem is the file.
+ * A file in the test tree drops its kind and mirrors a source. Where the folder after its kind
+ * names a kind too, it may also mirror a helper of that kind: `unit/e2e/utils/` in the test tree
+ * mirrors the `e2e/utils/` beside it. A file in a mirror folder inside the test tree mirrors the
+ * test tree itself: inside a kind the mirrored file carries the test suffix, and a file that names
+ * no kind may stand for a plain file or for a test of any kind. A mirror folder inside one kind
+ * mirrors that kind's own tree, where a spec and a helper sit side by side. Everywhere else the
+ * stem is the file.
  *
  * Every candidate comes in both extensions: a component and a screen are written in `.tsx`, and
  * the type beside one and the spec of one are named after it either way.
@@ -93,7 +95,13 @@ const resolveCandidates = (mirrorShape: MirrorShape, architectureOptions: Archit
   const { base, inner, stem } = mirrorShape
   const kind = inner[0]
   const hasKind = kind !== undefined && testKinds.includes(kind)
-  if (mirrorShape.isTestTree) return addSourceExtensions(path.join(base, ...dropTestKind(inner, hasKind), stem))
+  if (mirrorShape.isTestTree) {
+    const mirrored = dropTestKind(inner, hasKind)
+    const source = addSourceExtensions(path.join(base, ...mirrored, stem))
+    if (!hasKind || !testKinds.some(testKind => testKind === mirrored[0])) return source
+
+    return [...source, ...addSourceExtensions(path.join(base, testFolder, ...mirrored, stem))]
+  }
   const specStem = [stem, findTestSuffix(suffixToFolder, testFolder)].filter(Boolean).join('.')
   if (mirrorShape.isInsideTestKind)
     return [
@@ -106,6 +114,19 @@ const resolveCandidates = (mirrorShape: MirrorShape, architectureOptions: Archit
   const byKind = testKinds.flatMap(each => addSourceExtensions(path.join(base, each, ...inner, specStem)))
 
   return [...plain, ...byKind]
+}
+
+/**
+ * The folders inside the test directory, without the one that names the kind of test.
+ *
+ * @param inner - The folders between the test directory and the spec.
+ * @param hasKind - Whether the first folder names the kind, as `unit` or `e2e`.
+ * @returns The folders the spec mirrors.
+ */
+const dropTestKind = (inner: string[], hasKind: boolean): string[] => {
+  if (!hasKind) return inner
+
+  return inner.slice(1)
 }
 
 /**
@@ -122,19 +143,6 @@ const addSourceExtensions = (withoutExtension: string): string[] =>
     `${withoutExtension}${platform}.ts`,
     `${withoutExtension}${platform}.tsx`,
   ])
-
-/**
- * The folders inside the test directory, without the one that names the kind of test.
- *
- * @param inner - The folders between the test directory and the spec.
- * @param hasKind - Whether the first folder names the kind, as `unit` or `e2e`.
- * @returns The folders the spec mirrors.
- */
-const dropTestKind = (inner: string[], hasKind: boolean): string[] => {
-  if (!hasKind) return inner
-
-  return inner.slice(1)
-}
 
 /**
  * Whose vocabulary a mirror at the root of its folder holds: the directory the mirror sits in, and, for the mirror of

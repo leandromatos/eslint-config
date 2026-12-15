@@ -7,6 +7,9 @@ The name is what the runner prints, so a spec named after something else reports
 as a module or as a component, and where no source sits at the mirrored path, the name of the file stands for it:
 `missing.service.spec.ts` takes `MissingService` or `Missing`.
 
+The spec of a helper that another kind shares reads the helper inside the test tree: `__tests__/unit/e2e/utils/` mirrors
+`__tests__/e2e/utils/`.
+
 ## Rule details
 
 👎 Examples of **incorrect** code:
