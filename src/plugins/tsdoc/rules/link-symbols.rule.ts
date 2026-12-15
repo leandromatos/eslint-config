@@ -66,6 +66,9 @@ const SYSTEM_SELECTORS = new Set([
  * variable, a parameter, a property and a default import name a value, a key or a package, so a span that spells one
  * is left alone. What the rule offers for a span is a suggestion, never a fix: whether the author meant the symbol is
  * the author's call.
+ *
+ * A link is a use of the import it names, the way the TypeScript compiler counts one, so a name imported only to be
+ * linked is not reported as unused.
  */
 export const linkSymbols: TsdocRule<LinkSymbolsMessageId> = {
   meta: {
@@ -90,6 +93,15 @@ export const linkSymbols: TsdocRule<LinkSymbolsMessageId> = {
     const { sourceCode } = context
     const classBodies: TSESTree.ClassBody[] = []
     const listener: TSESLint.RuleListener = {
+      // The rules that report an unused name read the marks when the program closes, so the marks come as it opens.
+      Program: program => {
+        for (const comment of sourceCode.getAllComments()) {
+          if (!isDocComment(comment)) continue
+          const scope = findInnermostScope(comment, sourceCode)
+          const linkedImports = listLinkedNames(comment).filter(name => isImported(scope, name))
+          linkedImports.forEach(name => sourceCode.markVariableAsUsed(name, program))
+        }
+      },
       ClassBody: classBody => {
         classBodies.push(classBody)
       },
@@ -124,8 +136,7 @@ export const linkSymbols: TsdocRule<LinkSymbolsMessageId> = {
             const [opening, reference] = linkTag
             if (!reference || URL_OR_PACKAGE_REG_EXP.test(reference)) continue
             const segments = reference.split('.')
-            const head = unquoteSegment(reference.replace(/\..*$/, ''))
-            if (!resolves(head)) {
+            if (!resolves(readReferenceHead(reference))) {
               context.report({ node: comment, messageId: 'linkToNothing', data: { name: reference } })
               continue
             }
@@ -146,6 +157,32 @@ export const linkSymbols: TsdocRule<LinkSymbolsMessageId> = {
 
     return listener
   },
+}
+
+/**
+ * The names the links of a comment resolve by: the head of each reference that points inside the file.
+ *
+ * @param comment - The comment the rule reads.
+ * @returns The names, one per link.
+ */
+const listLinkedNames = (comment: TSESTree.Comment): string[] =>
+  [...comment.value.matchAll(LINK_REG_EXP)]
+    .flatMap(linkTag => linkTag.slice(1, 2))
+    .filter(reference => !URL_OR_PACKAGE_REG_EXP.test(reference))
+    .map(readReferenceHead)
+
+/**
+ * Whether the closest declaration of a name is an import. A link is a use of an import, which exists to be referred
+ * to, and not of a variable or a parameter, which is dead code when only a comment names it.
+ *
+ * @param scope - The scope the search starts from.
+ * @param name - The name.
+ * @returns Whether an import declares it.
+ */
+const isImported = (scope: TSESLint.Scope.Scope | undefined, name: string): boolean => {
+  const definitions = findVariable(scope, name)?.defs ?? []
+
+  return definitions.some(definition => definition.type === TSESLint.Scope.DefinitionType.ImportBinding)
 }
 
 /**
@@ -213,6 +250,14 @@ const quoteSegment = (segment: string): string => {
 }
 
 /**
+ * The name a reference resolves by, which is its first segment: `migrations` for `migrations.defaultLockTimeout`.
+ *
+ * @param reference - The reference, as the link writes it.
+ * @returns The name.
+ */
+const readReferenceHead = (reference: string): string => unquoteSegment(reference.replace(/\..*$/, ''))
+
+/**
  * A segment of a reference without the quotes that keep a selector a name.
  *
  * @param segment - The segment as the link writes it.
@@ -238,18 +283,33 @@ const buildResolver = (
   classBody: TSESTree.ClassBody | undefined,
   isDocumentedOnly: boolean,
 ): ((name: string) => boolean) => {
+  const scope = findInnermostScope(comment, sourceCode)
+  const members = listClassMemberNames(classBody, isDocumentedOnly)
+
+  return name => members.has(name) || isBound(scope, name, isDocumentedOnly)
+}
+
+/**
+ * The innermost scope the comment sits in, short of the global one.
+ *
+ * @param comment - The comment the rule reads.
+ * @param sourceCode - The source it is written in.
+ * @returns The scope, and nothing in a script, whose only scope may be the global one.
+ */
+const findInnermostScope = (
+  comment: TSESTree.Comment,
+  sourceCode: TSESLint.SourceCode,
+): TSESLint.Scope.Scope | undefined => {
   const [at] = comment.range
   const scopes = listScopes(sourceCode.getScope(sourceCode.ast)).filter(
     candidateScope => candidateScope.type !== TSESLint.Scope.ScopeType.global,
   )
+
   /*
    * A scope comes after the scopes around it, so the last one that encloses the comment is the innermost. The program
    * opens at the start of the file, so a comment above the first statement sits in the scope of the module.
    */
-  const scope = scopes.filter(candidateScope => isEnclosing(candidateScope.block, at)).at(-1)
-  const members = listClassMemberNames(classBody, isDocumentedOnly)
-
-  return name => members.has(name) || isBound(scope, name, isDocumentedOnly)
+  return scopes.filter(candidateScope => isEnclosing(candidateScope.block, at)).at(-1)
 }
 
 /**
@@ -312,12 +372,26 @@ const listMemberNames = (classBody: TSESTree.ClassBody, isDocumentedOnly: boolea
  * @returns Whether a scope declares it.
  */
 const isBound = (scope: TSESLint.Scope.Scope | undefined, name: string, isDocumentedOnly: boolean): boolean => {
+  const variable = findVariable(scope, name)
+  if (!variable) return false
+
+  return !isDocumentedOnly || variable.defs.some(isDocumentedDefinition)
+}
+
+/**
+ * The closest declaration of a name, from a scope outwards, short of the global scope.
+ *
+ * @param scope - The scope the search starts from.
+ * @param name - The name.
+ * @returns The variable, and nothing where no scope declares it.
+ */
+const findVariable = (scope: TSESLint.Scope.Scope | undefined, name: string): TSESLint.Scope.Variable | undefined => {
   for (let current = scope; current && current.type !== TSESLint.Scope.ScopeType.global; current = current.upper) {
     const variable = current.set.get(name)
-    if (variable) return !isDocumentedOnly || variable.defs.some(isDocumentedDefinition)
+    if (variable) return variable
   }
 
-  return false
+  return undefined
 }
 
 /**

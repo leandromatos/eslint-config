@@ -1,3 +1,7 @@
+import { TSESLint } from '@typescript-eslint/utils'
+import tseslint from 'typescript-eslint'
+import { describe, expect, it } from 'vitest'
+
 import { buildPackageSourcePath } from '../../../../../__tests__/utils/build-package-source-path.util.js'
 import { buildSourcePath } from '../../../../../__tests__/utils/build-source-path.util.js'
 import { createSyntaxRuleTester } from '../../../../../__tests__/utils/create-syntax-rule-tester.util.js'
@@ -124,6 +128,73 @@ ruleTester.run('link-symbols, in a repository of several packages', linkSymbols,
       ],
     },
   ],
+})
+
+describe('linkSymbols', () => {
+  /**
+   * Lints a file with the rule and with the one that reports an unused name.
+   *
+   * @param code - The file.
+   * @param unusedRule - The rule that reports an unused name.
+   * @returns What the two reported, each message after the name of its rule.
+   */
+  const lint = (code: string, unusedRule: string): string[] =>
+    new TSESLint.Linter()
+      .verify(
+        code,
+        [
+          {
+            files: ['**/*.ts'],
+            languageOptions: { parser: tseslint.parser },
+            plugins: {
+              '@typescript-eslint': tseslint.plugin,
+              leandromatos: { rules: { 'tsdoc-link-symbols': linkSymbols } },
+            },
+            // The rule of the unused names comes first, so the marks cannot depend on the order of the two.
+            rules: { [unusedRule]: 'error', 'leandromatos/tsdoc-link-symbols': ['error', ...options] },
+          },
+        ],
+        { filename: source },
+      )
+      .map(({ ruleId, message }) => `${ruleId}: ${message}`)
+
+  it.each(['no-unused-vars', '@typescript-eslint/no-unused-vars'])(
+    'counts a link as a use of the import it names, for %s',
+    unusedRule => {
+      const imports = [
+        "import type * as migrations from './migrations.js'",
+        "import type { UserEntity } from './user.entity.js'",
+        "import { readUser } from './read-user.util.js'",
+        "import Reader from './reader.js'",
+      ].join('\n')
+      const comment =
+        '/** Reads {@link migrations.defaultLockTimeout}, {@link UserEntity}, {@link readUser} and {@link Reader | it}. */'
+
+      expect(lint(`${imports}\n${comment}\nexport const read = () => 1`, unusedRule)).toEqual([])
+    },
+  )
+
+  it('keeps reporting an import no link names, and a link to a name the file does not import', () => {
+    const code =
+      "import type { UserEntity } from './user.entity.js'\n/** Reads {@link RoleEntity}. */\nexport const read = () => 1"
+    const reports = lint(code, '@typescript-eslint/no-unused-vars')
+
+    expect(reports).toEqual([
+      "@typescript-eslint/no-unused-vars: 'UserEntity' is defined but never used.",
+      'leandromatos/tsdoc-link-symbols: "{@link RoleEntity}" resolves to nothing in scope.',
+    ])
+  })
+
+  it('keeps reporting a variable and a shadowed import that only a link names', () => {
+    const variable = 'const LIMIT = 1\n/** Reads {@link LIMIT}. */\nexport const read = () => 1'
+    const shadowed =
+      "import { limit } from './limit.js'\nexport const read = (limit: number) => {\n  /** Reads {@link limit}. */\n  const inner = () => limit\n\n  return inner()\n}"
+
+    expect(lint(variable, '@typescript-eslint/no-unused-vars')).toHaveLength(1)
+    expect(lint(shadowed, '@typescript-eslint/no-unused-vars')).toEqual([
+      "@typescript-eslint/no-unused-vars: 'limit' is defined but never used.",
+    ])
+  })
 })
 
 ruleTester.run('link-symbols, on a name TSDoc keeps as a selector', linkSymbols, {

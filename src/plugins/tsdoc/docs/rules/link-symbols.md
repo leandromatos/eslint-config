@@ -4,7 +4,11 @@ A name a reader could jump to is written so the tooling lets them: a symbol in s
 is for what is not a symbol.
 
 Written both ways, the same name reads as two things. A link whose target resolves to nothing is a promise the page
-cannot keep, and a symbol that is not in scope is named in prose. Importing one only to link it is an unused import.
+cannot keep, and a symbol that is not in scope is either imported or named in prose.
+
+A link is a use of the import it names, so a name imported only to be linked is not reported by `no-unused-vars`,
+whichever of the two rules the file runs. Write it as `import type`, which leaves nothing in the compiled file. A
+variable or a parameter that only a link names is still unused.
 
 A code span counts as a symbol only when it holds one name whole, between single backticks, and that name is something
 a page documents: a class, an interface, a type, an enum, a method of the enclosing class, or a function or a name
@@ -34,6 +38,9 @@ the comment sits in is qualified by that class: `{@link Activity."type"}`. Unquo
 
 ```typescript
 /** The storage the flow state expires in, behind {@link SessionService}. */
+
+import type * as migrations from './migrations.constant.js'
+/** Waits for {@link migrations.defaultLockTimeout}, which the import brings into scope. */
 
 /** Kept under `session:{id}`, which is a key rather than a symbol. */
 
